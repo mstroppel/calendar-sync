@@ -20,5 +20,6 @@ WORKDIR /app
 COPY --from=publish /app/publish .
 ENV SYNC_DAYS_AHEAD=7 \
     PREPEND_MINUTES=3 \
-    SYNC_INTERVAL_MINUTES=15
+    SYNC_INTERVAL_MINUTES=15 \
+    ONLY_SYNC_BUSY_EVENTS=true
 ENTRYPOINT ["dotnet", "Rafatz.CalendarSync.Worker.dll"]

@@ -1,5 +1,6 @@
 using System.Net.Sockets;
 using System.Text.RegularExpressions;
+using CalDAV.Models;
 using Microsoft.Extensions.Options;
 
 namespace Rafatz.CalendarSync;
@@ -10,19 +11,23 @@ public class CalendarSyncWorker(
     ITargetCalDavClient _targetCalDav,
     IOptions<CalendarSyncSettings> _options) : BackgroundService
 {
+    private const string BusyStatusPropertyName = "X-MICROSOFT-CDO-BUSYSTATUS";
+    private const string BusyStatusValue = "BUSY";
+
     private readonly CalendarSyncSettings _settings = _options.Value;
     
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         _logger.LogInformation("CalendarSync worker started");
         _logger.LogInformation(
-            "Source: {SourceUrl} | Target: {TargetUrl} | Pattern: {Pattern} | DaysAhead: {Days} | PrependMinutes: {Prepend} | Interval: {Interval}min",
+            "Source: {SourceUrl} | Target: {TargetUrl} | Pattern: {Pattern} | DaysAhead: {Days} | PrependMinutes: {Prepend} | Interval: {Interval}min | OnlySyncBusyEvents: {OnlySyncBusyEvents}",
             _settings.SourceCalendarUrl,
             _settings.TargetCalendarUrl,
             _settings.SourceEventPattern,
             _settings.SyncDaysAhead,
             _settings.PrependMinutes,
-            _settings.SyncIntervalMinutes);
+            _settings.SyncIntervalMinutes,
+            _settings.OnlySyncBusyEvents);
 
         while (!stoppingToken.IsCancellationRequested)
         {
@@ -110,6 +115,7 @@ public class CalendarSyncWorker(
 
         var matchingEvents = sourceEvents
             .Where(e => pattern.IsMatch(e.Summary))
+            .Where(IsAllowedByBusyStatus)
             .OrderBy(e => e.StartTime)
             .ToList();
 
@@ -168,6 +174,56 @@ public class CalendarSyncWorker(
             matchingEvents.Count);
 
         await _targetCalDav.CreateEventAsync(_settings.TargetEventName, targetStart, targetEnd, cancellationToken);
+    }
+
+    private bool IsAllowedByBusyStatus(CalendarEvent sourceEvent)
+    {
+        if (!_settings.OnlySyncBusyEvents)
+        {
+            return true;
+        }
+
+        if (string.IsNullOrWhiteSpace(sourceEvent.ICalendarData))
+        {
+            _logger.LogInformation(
+                "Skipping source event '{Summary}' ({Start}) because iCalendar data is missing and OnlySyncBusyEvents is enabled",
+                sourceEvent.Summary,
+                sourceEvent.StartTime.ToString("dd.MM.yyyy HH:mm"));
+            return false;
+        }
+
+        string? busyStatus;
+        try
+        {
+            var calendar = Ical.Net.Calendar.Load(sourceEvent.ICalendarData);
+            var vevent = calendar?.Events.FirstOrDefault();
+            busyStatus = vevent?.Properties
+                .FirstOrDefault(p => string.Equals(p.Name, BusyStatusPropertyName, StringComparison.OrdinalIgnoreCase))
+                ?.Value?.ToString()?.Trim();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(
+                ex,
+                "Skipping source event '{Summary}' ({Start}) because its iCalendar data could not be parsed",
+                sourceEvent.Summary,
+                sourceEvent.StartTime.ToString("dd.MM.yyyy HH:mm"));
+            return false;
+        }
+
+        if (string.Equals(busyStatus, BusyStatusValue, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        _logger.LogInformation(
+            "Skipping source event '{Summary}' ({Start}) because {Property} is '{BusyStatus}' instead of '{RequiredStatus}'",
+            sourceEvent.Summary,
+            sourceEvent.StartTime.ToString("dd.MM.yyyy HH:mm"),
+            BusyStatusPropertyName,
+            busyStatus ?? "<missing>",
+            BusyStatusValue);
+        return false;
     }
 
     private async Task DeletePastTargetEventsAsync(DateTime today, CancellationToken cancellationToken)

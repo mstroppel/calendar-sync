@@ -25,6 +25,7 @@ builder.Services.AddSingleton<IOptions<CalendarSyncSettings>>(sp =>
         SyncDaysAhead = config.GetValueOrThrow<int>("SYNC_DAYS_AHEAD"),
         PrependMinutes = config.GetValueOrThrow<int>("PREPEND_MINUTES"),
         SyncIntervalMinutes = config.GetValueOrThrow<int>("SYNC_INTERVAL_MINUTES"),
+        OnlySyncBusyEvents = config.GetValue<bool?>("ONLY_SYNC_BUSY_EVENTS") ?? true,
     };
     return Options.Create(settings);
 });

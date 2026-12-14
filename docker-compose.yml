@@ -16,3 +16,4 @@ services:
       - SYNC_DAYS_AHEAD=7
       - PREPEND_MINUTES=0
       - SYNC_INTERVAL_MINUTES=15
+      - ONLY_SYNC_BUSY_EVENTS=true
