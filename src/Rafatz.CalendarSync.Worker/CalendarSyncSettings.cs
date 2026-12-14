@@ -56,4 +56,7 @@ public class CalendarSyncSettings
 
     /// <summary>How often the worker runs the sync, in minutes.</summary>
     public required int SyncIntervalMinutes { get; init; }
+
+    /// <summary>When true, only source events with X-MICROSOFT-CDO-BUSYSTATUS set to BUSY are synced.</summary>
+    public bool OnlySyncBusyEvents { get; init; } = true;
 }

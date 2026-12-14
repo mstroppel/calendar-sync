@@ -24,6 +24,7 @@ services:
       - SYNC_DAYS_AHEAD=7
       - PREPEND_MINUTES=0
       - SYNC_INTERVAL_MINUTES=15
+      - ONLY_SYNC_BUSY_EVENTS=true
 
 ```
 
@@ -38,6 +39,7 @@ Optional parameters:
 - SYNC_DAYS_AHEAD: Number of days ahead to search for events in source calendar (default: 7)
 - PREPEND_MINUTES: Number of minutes to prepend to event start time (default: 0)
 - SYNC_INTERVAL_MINUTES: Interval in minutes to run the sync (default: 15)
+- ONLY_SYNC_BUSY_EVENTS: Only sync source events where `X-MICROSOFT-CDO-BUSYSTATUS` is `BUSY` (default: `true`; ignores `TENTATIVE`, `FREE`, and events without the property)
 
 ## Logging Integration
 
